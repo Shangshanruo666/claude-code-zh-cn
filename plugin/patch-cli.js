@@ -312,6 +312,44 @@ function replaceTemplateLiteralTextParts(parts, en, zh) {
     return hit;
 }
 
+// exact 规则的模板版本：只替换首尾整段文本（且模板只有一处插值），
+// 避免 " is " 这类连接词在句子中间被替换成中文。
+function replaceExactTemplateTextParts(literal, en, zh) {
+    const parts = literal.parts;
+    const exprParts = parts.filter((part) => part.type === "expr");
+    const textParts = parts.filter((part) => part.type === "text");
+    if (textParts.length === 0) {
+        return false;
+    }
+    // 单插值模板只替换首尾整段，避免 " is " 这类连接词在句子中间被替换。
+    // 多插值模板只允许整块多行文本（帮助屏）命中。
+    const candidates =
+        exprParts.length === 1 ? [textParts[0], textParts[textParts.length - 1]] : en.includes("\n") ? textParts : [];
+    let hit = false;
+    for (const part of candidates) {
+        if (part.value === en) {
+            part.value = zh;
+            hit = true;
+        }
+    }
+    if (hit) {
+        return true;
+    }
+    // 表达式里的嵌套模板（如 ${flag ? `...帮助文本...` : ""}）：
+    // 只接受较长的多词整段，避免在代码表达式里误替换短词。
+    if (en.length < 24 || !en.includes(" ")) {
+        return false;
+    }
+    for (const part of exprParts) {
+        if (!part.value.includes(en)) {
+            continue;
+        }
+        part.value = part.value.split(en).join(zh);
+        hit = true;
+    }
+    return hit;
+}
+
 function splitTemplateSegments(text) {
     return text.split(/\$\{[^}]+\}/g);
 }
@@ -761,6 +799,21 @@ function translateFastModeTemplateLiteral(literal) {
 
     textParts[0].value = hasOnlySuffix ? "切换快速模式（仅 " : "切换快速模式（";
     textParts[1].value = "）";
+    literal.text = literal.parts.map((part) => part.value).join("");
+    return true;
+}
+
+function translateQuickSafetyCheckTemplateLiteral(literal) {
+    const expressions = literal.parts?.filter((part) => part.type === "expr") ?? [];
+    const texts = literal.parts?.filter((part) => part.type === "text") ?? [];
+    if (expressions.length !== 1 || texts.length !== 2) {
+        return false;
+    }
+    if (texts[0].value !== "Quick safety check: is this a project you created or one you trust? " ||
+        texts[1].value !== "") {
+        return false;
+    }
+    texts[0].value = "安全检查：这是你自己创建或信任的项目吗？ ";
     literal.text = literal.parts.map((part) => part.value).join("");
     return true;
 }
@@ -1828,7 +1881,7 @@ if (translationsFile && fs.existsSync(translationsFile)) {
 
     for (const literal of literals) {
         if (literal.quote === "`") {
-            if (translateFastModeTemplateLiteral(literal) || translateSkillPermissionTemplateLiteral(literal)) {
+            if (translateFastModeTemplateLiteral(literal) || translateSkillPermissionTemplateLiteral(literal) || translateQuickSafetyCheckTemplateLiteral(literal)) {
                 literalsChanged = true;
                 count++;
             }
@@ -1845,7 +1898,7 @@ if (translationsFile && fs.existsSync(translationsFile)) {
 
     // 保护判断与译文规则无关，每个字面量只解码一次。
     const protectedErrors = new Set(literals.filter(isProtectedErrorLiteral));
-    for (const { en, zh } of translationRules) {
+    for (const { en, zh, exact } of translationRules) {
         if (en === zh) continue;
 
         let hit = false;
@@ -1855,7 +1908,11 @@ if (translationsFile && fs.existsSync(translationsFile)) {
             }
             if (literal.quote === "`") {
                 if (!replaceWholeTemplateLiteral(literal, en, zh)) {
-                    if (!replaceTemplateLiteralTextParts(literal.parts, en, zh)) {
+                    // exact 规则只认整段相等，避免碎片在模板里做子串替换
+                    const partReplaced = exact
+                        ? replaceExactTemplateTextParts(literal, en, zh)
+                        : replaceTemplateLiteralTextParts(literal.parts, en, zh);
+                    if (!partReplaced) {
                         continue;
                     }
                     literal.text = literal.parts.map((part) => part.value).join("");
@@ -1867,6 +1924,17 @@ if (translationsFile && fs.existsSync(translationsFile)) {
 
             const needle = literal.quote === "'" ? escapeSingleQuotedLiteralNeedleContent(en) : en;
             const replacementText = literal.quote === "'" ? escapeSingleQuotedLiteralContent(zh) : zh;
+            if (exact) {
+                // exact 规则（UI 碎片）只替换与 en 完全相等的字面量，
+                // 防止 "a tool"、"see " 之类的碎片污染更长的英文句子。
+                if (literal.text !== needle || literal.text === replacementText) {
+                    continue;
+                }
+                literal.text = replacementText;
+                hit = true;
+                literalsChanged = true;
+                continue;
+            }
             if (!literal.text.includes(needle)) {
                 continue;
             }
