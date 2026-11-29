@@ -8,7 +8,7 @@ Making Claude Code in your terminal finally speak human Chinese 🇨🇳
 
 [English](./README.en.md) · [简体中文](./README.md) · [Website](https://taekchef.github.io/claude-code-zh-cn/) · [Codex Chinese Edition](https://github.com/taekchef/codex-code-zh-cn)
 
-187 hilarious spinner verbs, 41 tips, localized duration readouts, and 2,000+ UI string patches.
+187 hilarious spinner verbs, 41 tips, localized duration readouts, and nearly 6,000 UI translations.
 
 [![GitHub](https://img.shields.io/badge/GitHub-taekchef%2Fclaude--code--zh--cn-blue?logo=github)](https://github.com/taekchef/claude-code-zh-cn)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)

@@ -307,6 +307,11 @@ function rulesForDoc(file, counts) {
           `${lineStart}${counts.spinnerVerbs}${verbSuffix}${counts.spinnerTips}${tipSuffix}`
       ),
       rule(
+        "hero UI translation count",
+        /(；另有 )\d+( 条界面翻译。)/g,
+        (_, before, after) => `${before}${counts.uiTranslations}${after}`
+      ),
+      rule(
         "complete spinner verb count",
         /(> 完整 )\d+( 个翻译见 \[verbs\/zh-CN\.json\])/g,
         (_, before, after) => `${before}${counts.spinnerVerbs}${after}`
